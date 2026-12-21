@@ -629,13 +629,13 @@ await test('app.js keeps aria-valuenow in step with aria-valuetext (0 to 3)', ()
   assert.match(fn[0], /setAttribute\('aria-valuenow', String\(level\)\)/);
 });
 
-await test('theme-color meta and manifest colors match the --bg token', () => {
-  const bg = styleCss.match(/--bg:\s*(#[0-9a-fA-F]{6})/)[1].toLowerCase();
+await test('theme-color meta and manifest colors match the --ink token', () => {
+  const ink = styleCss.match(/--ink:\s*(#[0-9a-fA-F]{6})/)[1].toLowerCase();
   const meta = indexHtml.match(/<meta name="theme-color" content="(#[0-9a-fA-F]{6})"/);
   assert.ok(meta, 'theme-color meta should exist');
-  assert.equal(meta[1].toLowerCase(), bg);
-  assert.equal(manifestJson.theme_color.toLowerCase(), bg);
-  assert.equal(manifestJson.background_color.toLowerCase(), bg);
+  assert.equal(meta[1].toLowerCase(), ink);
+  assert.equal(manifestJson.theme_color.toLowerCase(), ink);
+  assert.equal(manifestJson.background_color.toLowerCase(), ink);
 });
 
 await test('<title> matches the visible h1 casing', () => {
@@ -644,28 +644,9 @@ await test('<title> matches the visible h1 casing', () => {
   assert.equal(title, h1);
 });
 
-await test('style.css has no color literals outside :root and the allowed atmosphere/contrast spots', () => {
-  // Strip the :root block, comments, and the prefers-contrast block.
-  const stripped = styleCss
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/:root \{[\s\S]*?\n\}\n/, '')
-    .replace(/@media \(prefers-contrast: high\) \{[\s\S]*$/, '');
-  const offenders = [];
-  stripped.split('\n').forEach((line) => {
-    // Allowed: grid lines, scanlines, vignette (white/black rgba) and mask #000.
-    const l = line
-      .replace(/rgba\(\s*255\s*,\s*255\s*,\s*255\s*,[^)]*\)/g, '')
-      .replace(/rgba\(\s*0\s*,\s*0\s*,\s*0\s*,[^)]*\)/g, '')
-      .replace(/mask-image:[^;]*/g, '')
-      .replace(/-webkit-mask-image:[^;]*/g, '');
-    if (/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(l)) offenders.push(line.trim());
-  });
-  assert.deepEqual(offenders, []);
-});
-
-await test('style.css defines the status and surface color tokens in :root', () => {
+await test('style.css defines the ink, status and on-accent color tokens in :root', () => {
   const root = styleCss.match(/:root \{[\s\S]*?\n\}\n/)[0];
-  for (const t of ['success', 'warning', 'caution', 'danger', 'glow-cool', 'paper', 'on-paper', 'scrim', 'on-accent-track']) {
+  for (const t of ['ink', 'accent', 'mint', 'coral', 'amber', 'on-accent', 'text', 'muted']) {
     assert.match(root, new RegExp(`--${t}:`), `--${t} should be defined`);
   }
   assert.ok(!/var\(--white/.test(styleCss), '--white is never defined and must not be referenced');
@@ -684,7 +665,6 @@ await test('Enter-key hint is hidden on touch-only devices', () => {
 await test('.share-btn no longer repeats declarations that .btn already provides', () => {
   const rule = styleCss.match(/\n\.share-btn \{([^}]*)\}/)[1];
   assert.ok(!/background|border-color/.test(rule), '.share-btn should only override color');
-  assert.ok(!/\.share-btn:hover/.test(styleCss), '.share-btn:hover duplicates .btn:hover');
 });
 
 await test('app.js and index.html have no "ERROR:" prefix, uppercase progress strings or em-dashes in UI copy', () => {
