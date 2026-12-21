@@ -38,7 +38,7 @@ Every pulse is wrapped in `try` and is cosmetic only. If the canvas has no 2D co
 
 ### 4. Each step flows into the next
 
-The page reads top to bottom as one sequence: passphrase, message, action, result. A vertical thread (`.thread`, `.t1` and friends) runs down the left edge and fills as each step is satisfied, driven by `:has()` rules on `main` (for example `main:has(#pass:not(:placeholder-shown))`). The result modal opens as a circle growing out of the button you pressed (`clip-path` from `--ox`/`--oy`, set in `showResult()`). Closing it returns focus to that button. When an error lands, `main:has(.status.danger.visible) .compose` tints the compose card coral, and `needs(el, msg)` focuses the field that needs fixing, so the fix is always one tap away.
+The page reads top to bottom as one sequence: passphrase, message, action, result. A vertical thread (`.thread`, `.t1` and friends) runs down the left edge and fills as each step is satisfied, driven by `:has()` rules on `main` (for example `main:has(#pass:not(:placeholder-shown))`). The result modal opens as a circle growing out of the button you pressed (`clip-path` from `--ox`/`--oy`, set in `showResult()`). When an error lands, `main:has(.status.danger.visible) .compose` tints the compose card coral, and `needs(el, msg)` focuses the field that needs fixing, so the fix is always one tap away.
 
 ### 5. Make secrets legible and mistakes cheap
 
@@ -109,7 +109,7 @@ Under `prefers-reduced-motion: reduce`, CSS animations stop and transitions drop
 
 **Status line.** One `role="status"` line under the form. Errors turn it coral and tint the compose card. It clears as soon as you edit the field it complained about.
 
-**Result modal.** A circle reveal from the button you pressed. Focus is trapped inside while it's open. Escape closes it, and focus returns to the action button.
+**Result modal.** A circle reveal from the button you pressed. The text is auto-copied and pre-selected. Escape closes it.
 
 **Enter-key hint.** Shown on hover or focus for keyboard users. Hidden on coarse touch pointers, where there's no Enter-to-send.
 
