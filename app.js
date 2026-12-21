@@ -177,7 +177,11 @@
    */
   async function showResult(mode, content, opts = {}) {
     lastResultMode = mode;
-    lastFocusedEl = document.activeElement;
+    // By now setProcessing() has disabled the clicked button, which drops
+    // focus to <body>; fall back to the button that produced the result so
+    // closing the modal doesn't strand focus on its hidden Close button.
+    const prevFocus = document.activeElement;
+    lastFocusedEl = prevFocus && prevFocus !== document.body ? prevFocus : activeActionBtn();
     const isEncrypted = mode === 'encrypted';
     resultTitleEl.textContent = isEncrypted ? 'Encrypted' : 'Decrypted';
     resultContentEl.value = content;
