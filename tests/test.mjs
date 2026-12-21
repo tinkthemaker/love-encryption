@@ -128,13 +128,12 @@ await test('mismatched algorithm identifier is rejected', async () => {
   );
 });
 
-await test('bundle from a newer app version is rejected', async () => {
+// APP_VERSION bumps are cache-busting UI releases, not format changes: a
+// sender on a newer build must still reach a recipient on a cached older one.
+await test('bundle from a newer app version still decrypts', async () => {
   const bundle = await encryptMessage('pass', 'msg', MIN_KDF_ITERATIONS);
   bundle.v = APP_VERSION + 1;
-  await assert.rejects(
-    () => decryptMessage('pass', bundle),
-    /newer version of CIPHER/,
-  );
+  assert.equal(await decryptMessage('pass', bundle), 'msg');
 });
 
 await test('encryptMessage includes a numeric timestamp', async () => {

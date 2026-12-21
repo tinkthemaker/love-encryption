@@ -147,9 +147,10 @@ async function decryptMessage(pass, bundle) {
   if (bundle.alg && bundle.alg !== ALG_ID) {
     throw new Error('Unsupported encryption algorithm in message');
   }
-  if (typeof bundle.v === 'number' && bundle.v > APP_VERSION) {
-    throw new Error('Message was created by a newer version of CIPHER');
-  }
+  // bundle.v is deliberately NOT checked against APP_VERSION: the app
+  // version is bumped for cache-busting UI releases, not format changes, so
+  // a sender on a newer build must still reach a recipient on a cached
+  // older one.
   const iv = b64.from(bundle.iv);
   const salt = b64.from(bundle.salt);
   const iterations = Number(bundle.iters || KDF_ITERATIONS);
