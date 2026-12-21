@@ -12,7 +12,7 @@
  * <script>-loaded files).
  */
 (() => {
-  const APP_VERSION = 7; // bumped: UI consistency pass (tokens, copy, a11y); cached assets changed
+  const APP_VERSION = 9; // bumped: UI consistency pass (copy, a11y) on top of the v8 dither theme
   const CACHE_NAME = `cipher-v${APP_VERSION}`;
 
   // Publish to every common global scope so crypto.js (loaded after us)
