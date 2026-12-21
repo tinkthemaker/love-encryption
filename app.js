@@ -34,7 +34,31 @@
   const tabEncrypt = $('#tab-encrypt');
   const tabDecrypt = $('#tab-decrypt');
   const strengthEl = $('#strength');
+  const appVersionEl = $('#appVersion');
   const charCountEls = document.querySelectorAll('.char-count');
+
+  // Keep the header badge in sync with the real app version.
+  if (appVersionEl) appVersionEl.textContent = `v${APP_VERSION}`;
+
+  // --- Ambient FX bridge ---
+  // Purely cosmetic. Tells the dither field (dither-bg.js) and the CSS what
+  // the app is doing so motion can follow the user. Never touches secrets:
+  // only an event kind and a screen position leave this function.
+  const rootEl = document.documentElement;
+  function fx(kind, el) {
+    const field = window.DitherField;
+    if (!field || typeof field.pulse !== 'function') return;
+    let x, y;
+    if (el && el.getBoundingClientRect) {
+      const r = el.getBoundingClientRect();
+      x = r.left + r.width / 2;
+      y = r.top + r.height / 2;
+    }
+    try { field.pulse(kind, x, y); } catch { /* cosmetic only */ }
+  }
+  function activeActionBtn() {
+    return navEncrypt.classList.contains('active') ? encryptBtn : decryptBtn;
+  }
 
   // --- State ---
   let isProcessing = false;
@@ -97,11 +121,22 @@
     statusEl.textContent = msg;
     statusEl.className = 'status';
     if (type !== 'muted') statusEl.classList.add(type);
+    if (type === 'danger') fx('error', activeActionBtn());
     if (msg) {
       statusEl.classList.add('visible');
     } else {
       statusEl.classList.remove('visible');
     }
+  }
+
+  /**
+   * Validation failure: show why, then put the cursor where the fix goes.
+   * On phones the status line can sit below the fold, so focusing the
+   * field is what actually tells the user where to look.
+   */
+  function needs(el, msg) {
+    setStatus(msg, 'danger');
+    el.focus();
   }
 
   /**
@@ -112,6 +147,8 @@
     isProcessing = processing;
     encryptBtn.disabled = processing;
     decryptBtn.disabled = processing;
+    rootEl.toggleAttribute('data-busy', processing);
+    if (processing) fx('busy', activeActionBtn());
 
     if (processing) {
       // Store original text and replace with processing indicator
@@ -144,7 +181,14 @@
     const isEncrypted = mode === 'encrypted';
     resultTitleEl.textContent = isEncrypted ? 'Encrypted' : 'Decrypted';
     resultContentEl.value = content;
+    // Let the modal grow out of the button that produced it.
+    const origin = activeActionBtn().getBoundingClientRect();
+    if (origin.width) {
+      resultOverlay.style.setProperty('--ox', `${origin.left + origin.width / 2}px`);
+      resultOverlay.style.setProperty('--oy', `${origin.top + origin.height / 2}px`);
+    }
     resultOverlay.classList.add('active');
+    fx('done', activeActionBtn());
 
     // Auto-expand textarea to fit content
     autoExpandTextarea(resultContentEl);
@@ -197,6 +241,12 @@
    */
   function hideResult() {
     resultOverlay.classList.remove('active');
+    // An error from a modal action (clipboard, QR) is moot once it closes;
+    // don't leave it tinting the compose card underneath.
+    if (statusEl.classList.contains('danger')) setStatus('');
+    // Don't leave a decrypted message (or ciphertext) sitting in the DOM
+    resultContentEl.value = '';
+    resultContentEl.hidden = false;
     resultCopyBtn.textContent = 'Copy';
     resultCopyBtn.classList.remove('copied');
     resultContentEl.style.height = '';
@@ -310,7 +360,8 @@
   function replyWithDecrypted() {
     const replyText = resultContentEl.value;
     if (!replyText) return;
-    // Hide modal first so the textarea reflow doesn't look broken
+    // Hide modal first so the textarea reflow doesn't look broken.
+    // hideResult() wipes the textarea, so replyText is captured above.
     hideResult();
     // Switch to encrypt tab
     switchTab('encrypt');
@@ -365,6 +416,9 @@
     navDecrypt.classList.toggle('active', !isEncrypt);
     navEncrypt.setAttribute('aria-selected', isEncrypt ? 'true' : 'false');
     navDecrypt.setAttribute('aria-selected', isEncrypt ? 'false' : 'true');
+    const prevMode = rootEl.dataset.mode;
+    rootEl.dataset.mode = isEncrypt ? 'encrypt' : 'decrypt';
+    if (prevMode !== rootEl.dataset.mode) fx('mode', isEncrypt ? navEncrypt : navDecrypt);
 
     // Update button labels
     encryptBtn.textContent = 'Encrypt';
@@ -470,6 +524,7 @@
     ptEl.value = '';
     ctEl.value = '';
     passEl.value = '';
+    resultContentEl.value = '';
     sessionPassphrase = ''; // forget the in-memory passphrase
     updatePasswordStrength();
     switchTab('encrypt');
@@ -485,13 +540,15 @@
     if (isProcessing) return;
     vibrate();
     try {
-      const pass = passEl.value.trim();
-      if (!pass) {
-        return setStatus('Type the passphrase you and B agreed on first', 'danger');
+      // Only the emptiness check is trimmed — the passphrase and the
+      // message are encrypted exactly as typed, whitespace included.
+      const pass = passEl.value;
+      if (!pass.trim()) {
+        return needs(passEl, 'Type the passphrase you and B agreed on first');
       }
-      const plaintext = ptEl.value.trim();
-      if (!plaintext) {
-        return setStatus('Type the message you want to protect', 'danger');
+      const plaintext = ptEl.value;
+      if (!plaintext.trim()) {
+        return needs(ptEl, 'Type the message you want to protect');
       }
       setProcessing(true);
       setStatus('ENCRYPTING...');
@@ -525,19 +582,19 @@
     if (isProcessing) return;
     vibrate();
     try {
-      const pass = passEl.value.trim();
-      if (!pass) {
-        return setStatus('Type the passphrase you and B agreed on first', 'danger');
+      const pass = passEl.value;
+      if (!pass.trim()) {
+        return needs(passEl, 'Type the passphrase you and B agreed on first');
       }
       const raw = ctEl.value.trim();
       if (!raw) {
-        return setStatus('Paste the encrypted message B sent you', 'danger');
+        return needs(ctEl, 'Paste the encrypted message B sent you');
       }
       let bundle;
       try {
         bundle = parseCiphertext(raw);
       } catch {
-        return setStatus("That doesn't look like a CIPHER message \u2014 check the BEGIN/END markers", 'danger');
+        return needs(ctEl, "That doesn't look like a CIPHER message \u2014 check the BEGIN/END markers");
       }
       setProcessing(true);
       setStatus('DECRYPTING...');
@@ -721,6 +778,16 @@
     ptEl.addEventListener('input', updateCharCount);
     ctEl.addEventListener('input', updateCharCount);
 
+    // Typing sends a soft ripple through the dither field (position only).
+    // It also means the user is fixing whatever went wrong, so let a
+    // standing error (and the coral card tint keyed off it) settle.
+    for (const el of [passEl, ptEl, ctEl]) {
+      el.addEventListener('input', () => {
+        fx('key', el);
+        if (statusEl.classList.contains('danger')) setStatus('');
+      });
+    }
+
     // Modal buttons and overlay
     resultCopyBtn.addEventListener('click', copyResultToClipboard);
     resultLinkBtn.addEventListener('click', copyShareLink);
@@ -778,8 +845,14 @@
       return;
     }
 
-    // Enter triggers encrypt/decrypt (but not inside a textarea)
-    if (e.key === 'Enter' && !e.shiftKey && e.target.tagName !== 'TEXTAREA') {
+    // Enter triggers encrypt/decrypt, but must not swallow activation of
+    // whatever the user actually has focused (buttons, tabs, links) or
+    // interrupt typing in a textarea.
+    const target = e.target instanceof Element ? e.target : null;
+    if (target && (target.tagName === 'TEXTAREA' || target.closest('button, a, [role="tab"]'))) {
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       if (resultOverlay.classList.contains('active')) {
         hideResult();

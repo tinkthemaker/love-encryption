@@ -10,7 +10,7 @@
  * <script>-loaded files).
  */
 (() => {
-  const APP_VERSION = 6; // bumped: max-iters cap, alg/v validation, ts field, offline SW fallback, focus trap
+  const APP_VERSION = 9; // bumped: alg check, ts field, focus trap, long-message warning (on top of v8 dither theme)
   const CACHE_NAME = `cipher-v${APP_VERSION}`;
 
   // Publish to every common global scope so crypto.js (loaded after us)
