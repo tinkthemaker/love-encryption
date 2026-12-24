@@ -753,6 +753,8 @@ them to a `vendor/` subdirectory.
 
 ### T5.1 · File-encryption mode
 
+**Status:** implemented. See [docs/file-encryption.md](docs/file-encryption.md).
+
 **Why this is here but not urgent:** Different use case (file vs. text),
 balloons the UI surface, and the existing PR has no demand signal. The
 crypto primitives in `crypto.js` already work on any `ArrayBuffer` so

@@ -31,6 +31,7 @@ const {
   APP_VERSION, KDF_ITERATIONS, MIN_KDF_ITERATIONS, MAX_KDF_ITERATIONS,
   b64, rand, formatCiphertext, parseCiphertext,
   deriveKey, encryptMessage, decryptMessage,
+  MAX_FILE_BYTES, FILE_HEADER_BYTES, encryptFile, decryptFile, isLockedFile, safeFileName, safeFileType,
 } = moduleProxy.exports;
 
 // --- Test runner ---
@@ -628,6 +629,105 @@ await test('parseCiphertext: rejects base64 with invalid characters (not just at
   assert.throws(
     () => parseCiphertext('-----BEGIN SECRET MESSAGE-----\n!!!@@@###\n-----END SECRET MESSAGE-----'),
   );
+});
+
+// --- File encryption (T5.1) ---
+const FILE_BYTES = Uint8Array.from({ length: 5000 }, (_, i) => (i * 7) % 256);
+const lockSample = (over = {}) => encryptFile(
+  'pass', { name: 'beach day.jpg', type: 'image/jpeg', bytes: FILE_BYTES, ...over }, MIN_KDF_ITERATIONS,
+);
+const contains = (haystack, text) => Buffer.from(haystack).includes(Buffer.from(text));
+
+await test('file: round-trips bytes, name and type', async () => {
+  const out = await decryptFile('pass', await lockSample());
+  assert.deepEqual(out.bytes, FILE_BYTES);
+  assert.equal(out.name, 'beach day.jpg');
+  assert.equal(out.type, 'image/jpeg');
+});
+
+await test('file: round-trips an empty file and a unicode name', async () => {
+  const out = await decryptFile('pass', await lockSample({ name: 'caf\u00E9 \u2764.txt', type: '', bytes: new Uint8Array(0) }));
+  assert.equal(out.bytes.length, 0);
+  assert.equal(out.name, 'caf\u00E9 \u2764.txt');
+});
+
+await test('file: the original name and type are not readable in the locked file', async () => {
+  const locked = await lockSample();
+  assert.equal(contains(locked, 'beach'), false);
+  assert.equal(contains(locked, 'image/jpeg'), false);
+});
+
+await test('file: wrong passphrase fails', async () => {
+  const locked = await lockSample();
+  await assert.rejects(() => decryptFile('nope', locked));
+});
+
+await test('file: locking the same file twice gives different output', async () => {
+  assert.notDeepEqual(await lockSample(), await lockSample());
+});
+
+await test('file: any changed header or body byte is detected', async () => {
+  const locked = await lockSample();
+  // One byte in each region: magic, version, iterations, salt, iv, body, tag.
+  for (const at of [0, 7, 11, 12, 28, FILE_HEADER_BYTES, locked.length - 1]) {
+    const bad = locked.slice();
+    bad[at] ^= 1;
+    await assert.rejects(() => decryptFile('pass', bad), `byte ${at} was not protected`);
+  }
+});
+
+await test('file: a truncated file is rejected', async () => {
+  const locked = await lockSample();
+  await assert.rejects(() => decryptFile('pass', locked.slice(0, -100)));
+  await assert.rejects(() => decryptFile('pass', locked.slice(0, 20)), /Not a locked file/);
+});
+
+await test('file: hostile iteration counts are rejected before key derivation', async () => {
+  const locked = await lockSample();
+  const view = new DataView(locked.buffer);
+  view.setUint32(8, MAX_KDF_ITERATIONS + 1);
+  await assert.rejects(() => decryptFile('pass', locked), /Security parameters above/);
+  view.setUint32(8, MIN_KDF_ITERATIONS - 1);
+  await assert.rejects(() => decryptFile('pass', locked), /Security parameters below/);
+});
+
+await test('file: a newer file format gets its own error', async () => {
+  const locked = await lockSample();
+  locked[7] = 2;
+  await assert.rejects(() => decryptFile('pass', locked), /Unsupported file version/);
+});
+
+await test('file: isLockedFile recognizes only locked files', async () => {
+  assert.equal(isLockedFile(await lockSample()), true);
+  assert.equal(isLockedFile(FILE_BYTES), false);
+  assert.equal(isLockedFile(new Uint8Array(0)), false);
+});
+
+await test('file: files over the size limit are refused', async () => {
+  await assert.rejects(
+    () => encryptFile('pass', { name: 'a', type: '', bytes: { byteLength: MAX_FILE_BYTES + 1 } }, MIN_KDF_ITERATIONS),
+    /File too large/,
+  );
+});
+
+await test('safeFileName: strips paths, control and direction-override characters', () => {
+  assert.equal(safeFileName('../../etc/passwd'), 'passwd');
+  assert.equal(safeFileName('C:\\Users\\x\\note.txt'), 'note.txt');
+  assert.equal(safeFileName('photo\u202Egpj.exe'), 'photogpj.exe');
+  assert.equal(safeFileName('a\u0000b\n.txt'), 'ab.txt');
+  assert.equal(safeFileName('.bashrc'), 'bashrc');
+  assert.equal(safeFileName('  '), 'unlocked-file');
+  assert.equal(safeFileName(undefined), 'unlocked-file');
+  const long = safeFileName('x'.repeat(400) + '.jpeg');
+  assert.ok(long.length <= 200 && long.endsWith('.jpeg'));
+});
+
+await test('safeFileType: only inert types survive', () => {
+  assert.equal(safeFileType('image/jpeg'), 'image/jpeg');
+  assert.equal(safeFileType('application/pdf'), 'application/pdf');
+  for (const t of ['text/html', 'image/svg+xml', 'application/xhtml+xml', '', undefined, 'IMAGE/png; x']) {
+    assert.equal(safeFileType(t), 'application/octet-stream');
+  }
 });
 
 // --- UI consistency regression guards (static analysis) ---

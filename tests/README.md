@@ -1,6 +1,6 @@
 # Tests
 
-This directory has three test suites. They run independently.
+This directory has four test suites. They run independently.
 
 ## `test.mjs` — unit tests (50 tests, ~3s, headless)
 
@@ -54,6 +54,16 @@ CIPHER_E2E_PERSISTENT=1 CIPHER_E2E_URL=https://love-encryption.vercel.app/ \
 **Not run in CI** (no Chrome, no puppeteer-core in deps). The unit
 suite is the CI safety net; these e2e suites exist for local
 verification.
+
+## `file-e2e.js` — file encryption (16 tests, ~5s, headless Chrome)
+
+Encrypts a file, saves it, decrypts the saved copy and compares the
+bytes. Also covers wrong files, wrong passphrases and drag and drop.
+
+Run with: `node tests/file-e2e.js [URL]`. Same setup as `e2e.js`. Set
+`CIPHER_E2E_FILE_BYTES=104857600` to try it at the 100 MB limit.
+
+**Not run in CI**, like the other browser tests.
 
 ## Why aren't the e2e tests in CI?
 

@@ -552,6 +552,71 @@ textarea::placeholder {
 }
 textarea:focus::placeholder { opacity: 0.45; }
 
+/* ----- a chosen file stands in for the textarea ----- */
+.file-title {
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+}
+/* 44px tap target that doesn't make its row any taller */
+.file-link {
+    appearance: none;
+    min-height: 44px;
+    margin: -14px calc(-1 * var(--s2)) -14px auto;
+    padding: 0 var(--s2);
+    background: none;
+    border: 0;
+    border-radius: var(--r-sm);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--accent-line);
+    cursor: pointer;
+    transition: text-decoration-color var(--dur-1) var(--ease-out);
+}
+.file-link:hover { text-decoration-color: var(--accent); }
+.file-chip {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    padding: var(--s4);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+}
+/* same height as the textarea it replaces, so the button below stays put */
+.message-card > .file-chip { grid-row: 2; min-height: 148px; }
+.file-chip .file-name {
+    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.file-chip .file-size {
+    flex: none;
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--dim);
+}
+.file-chip .file-link { flex: none; margin-left: 0; }
+.compose.dropping {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+}
+main:has(.tab-content.active .file-chip:not([hidden])) .foot-row::before {
+    background: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--ink), 0 0 12px var(--accent-glow);
+}
+main:has(.tab-content.active .file-chip:not([hidden])) .message-card::after { clip-path: inset(0); }
+
 /* a soft accent glow on the whole compose card when typing */
 .compose {
     transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
@@ -852,6 +917,7 @@ input:focus {
 }
 .btn:focus-visible,
 .footer-link:focus-visible,
+.file-link:focus-visible,
 .pass-toggle:focus-visible,
 .tab-btn:focus-visible {
     box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--accent-line), 0 0 18px var(--accent-glow);
@@ -1202,7 +1268,7 @@ main:has(.status.danger.visible) .compose {
     :root { --gutter: 36px; --rail: 22px; --pad: 24px; }
     main { max-width: 580px; padding-right: var(--gutter); }
     body { padding-top: calc(var(--safe-top) + var(--s6)); }
-    textarea { min-height: 176px; }
+    textarea, .message-card > .file-chip { min-height: 176px; }
 }
 
 /* Phones: the passphrase card is the ground the sun sets behind. Open a sky
@@ -1223,7 +1289,7 @@ main:has(.status.danger.visible) .compose {
     .tabs-nav { --tpl: var(--padl); --tpr: var(--pad); }
     header { padding: var(--s3) 0; }
     .settings-header { margin-bottom: var(--s3); }
-    textarea { min-height: 112px; }
+    textarea, .message-card > .file-chip { min-height: 112px; }
     .message-card .field-head { margin-bottom: var(--s2); }
     .foot-row { margin-top: var(--s2); }
     .hint { display: none; }
@@ -1243,7 +1309,7 @@ main:has(.status.danger.visible) .compose {
     :root { --sky: 0px; }
     header { padding: var(--s3) 0; }
     .settings { margin-bottom: var(--s3); }
-    textarea { min-height: 96px; }
+    textarea, .message-card > .file-chip { min-height: 96px; }
     .footer { margin-top: var(--s4); }
 }
 

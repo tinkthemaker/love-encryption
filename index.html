@@ -84,8 +84,16 @@
             <div class="field-head">
               <span class="step">02</span>
               <label for="pt">Input message</label>
+              <span id="encFileTitle" class="file-title" hidden>File to encrypt</span>
+              <button id="encFilePick" class="file-link" type="button" aria-label="Encrypt a file instead of a message">Use a file</button>
+              <input id="encFileInput" type="file" hidden>
             </div>
             <textarea id="pt" placeholder="Type your secret message here…" aria-describedby="status"></textarea>
+            <div id="encFileChip" class="file-chip" hidden>
+              <span class="file-name"></span>
+              <span class="file-size"></span>
+              <button id="encFileRemove" class="file-link" type="button" aria-label="Remove the file">Remove</button>
+            </div>
             <div class="foot-row">
               <span class="step step-act">03 Seal</span>
               <span class="char-count" aria-live="polite"></span>
@@ -100,8 +108,16 @@
             <div class="field-head">
               <span class="step">02</span>
               <label for="ct">Encrypted data</label>
+              <span id="decFileTitle" class="file-title" hidden>File to decrypt</span>
+              <button id="decFilePick" class="file-link" type="button" aria-label="Decrypt a file instead of a message">Use a file</button>
+              <input id="decFileInput" type="file" hidden>
             </div>
             <textarea id="ct" placeholder="Paste encrypted message here…" aria-describedby="status"></textarea>
+            <div id="decFileChip" class="file-chip" hidden>
+              <span class="file-name"></span>
+              <span class="file-size"></span>
+              <button id="decFileRemove" class="file-link" type="button" aria-label="Remove the file">Remove</button>
+            </div>
             <div class="foot-row">
               <span class="step step-act">03 Open</span>
               <span class="char-count" aria-live="polite"></span>
@@ -127,6 +143,10 @@
     <div class="result-card">
       <h2 id="resultTitle"></h2>
       <textarea id="resultContent" readonly aria-label="Result content"></textarea>
+      <div id="resultFile" class="file-chip" hidden>
+        <span class="file-name"></span>
+        <span class="file-size"></span>
+      </div>
       <div id="resultQrWrap" class="result-qr-wrap" hidden>
         <canvas id="resultQrCanvas" aria-label="QR code for the share link"></canvas>
         <p class="result-qr-caption">In person: have B scan this with their phone</p>
@@ -138,6 +158,10 @@
           <button id="resultLinkBtn" class="btn" type="button" hidden>Link</button>
           <button id="resultShareBtn" class="btn share-btn" type="button">Share</button>
           <button id="resultQrBtn" class="btn qr-btn" type="button" hidden>QR (in person)</button>
+        </div>
+        <div id="resultFileActions" class="result-actions" hidden>
+          <button id="resultSaveFileBtn" class="btn primary" type="button">Save</button>
+          <button id="resultShareFileBtn" class="btn" type="button">Share</button>
         </div>
         <button id="resultReplyBtn" class="btn btn-close" type="button" hidden>Reply</button>
         <button id="resultDoneBtn" class="btn btn-close" type="button">Close</button>

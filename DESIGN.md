@@ -107,6 +107,8 @@ Under `prefers-reduced-motion: reduce`, CSS animations stop and transitions drop
 
 **Strength meter.** A dithered bar plus a word. `--p` (fill) and `--c` (color) are animatable `@property` values, so the bar slides and recolors: Weak is coral, Medium amber, Strong mint. The word is always printed, so color is never the only signal. Screen readers get `aria-valuemin` 0, `aria-valuemax` 3, `aria-valuenow` 0 to 3 and the word as `aria-valuetext`.
 
+**File chip.** Stands in for the textarea once a file is chosen (`.file-chip`), at the same height so the action button stays put. Shows the name, size and a Remove link. The result modal reuses it with Save and Share in place of Copy, Link and QR.
+
 **Status line.** One `role="status"` line under the form. Errors turn it coral and tint the compose card. It clears as soon as you edit the field it complained about.
 
 **Result modal.** A circle reveal from the button you pressed. The text is auto-copied and pre-selected. Tab stays inside it, Escape closes it, and focus returns to the button that opened it.

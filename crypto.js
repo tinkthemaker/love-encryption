@@ -167,11 +167,136 @@ async function decryptMessage(pass, bundle) {
   return dec.decode(ptBuf);
 }
 
+// --- File encryption ---
+//
+// A locked file is binary, so a photo doesn't grow by a third the way the
+// base64 text armor would make it. Layout (integers are big-endian):
+//
+//   0   7   magic "CIPHERF"
+//   7   1   format version (FILE_VERSION, independent of APP_VERSION)
+//   8   4   PBKDF2 iterations
+//   12  16  salt
+//   28  12  AES-GCM iv
+//   40  ..  AES-GCM ciphertext, including its 16-byte tag
+//
+// The 40 header bytes are authenticated as additional data. The plaintext
+// is a 4-byte length, that many bytes of JSON {name, type}, then the file
+// itself, so the original name never appears outside the encryption.
+const FILE_MAGIC = enc.encode('CIPHERF');
+const FILE_VERSION = 1;
+const FILE_HEADER_BYTES = 40;
+const FILE_TAG_BYTES = 16;
+// WebCrypto has no streaming AES-GCM, so the whole file sits in memory a few
+// times over. This keeps phones from running out.
+const MAX_FILE_BYTES = 100 * 1024 * 1024;
+
+/** True if the bytes start like a locked file, whatever its version. */
+function isLockedFile(bytes) {
+  return bytes.length > FILE_MAGIC.length && FILE_MAGIC.every((b, i) => bytes[i] === b);
+}
+
+/**
+ * Makes a file name that came out of a locked file safe to show and save:
+ * no path, no control characters, no text-direction overrides (which can
+ * make "gpj.exe" display as "exe.jpg").
+ */
+function safeFileName(name) {
+  const clean = String(name ?? '')
+    .split(/[\\/]/).pop()
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '')
+    .replace(/[<>:"|?*]/g, '_')
+    .trim()
+    .replace(/^\.+/, '');
+  if (!clean) return 'unlocked-file';
+  if (clean.length <= 200) return clean;
+  const ext = (clean.match(/\.[^.]{1,15}$/) || [''])[0];
+  return clean.slice(0, 200 - ext.length) + ext;
+}
+
+/**
+ * Passes through types a browser only displays. Anything that could run as
+ * a page on this origin (HTML, SVG) or is unknown becomes a plain download.
+ */
+function safeFileType(type) {
+  return /^(image\/(jpeg|png|gif|webp|avif|heic|heif)|(audio|video)\/[a-z0-9.+-]+|application\/pdf|text\/plain)$/.test(type)
+    ? type
+    : 'application/octet-stream';
+}
+
+/**
+ * Encrypts a file with a password.
+ * @param {string} pass The user's password.
+ * @param {{name: string, type: string, bytes: Uint8Array}} file
+ * @param {number} [iterations=KDF_ITERATIONS] Override iteration count (for tests).
+ * @returns {Promise<Uint8Array>} The locked file.
+ */
+async function encryptFile(pass, file, iterations = KDF_ITERATIONS) {
+  if (file.bytes.byteLength > MAX_FILE_BYTES) throw new Error('File too large');
+  const salt = rand(16);
+  const iv = rand(12);
+  const header = new Uint8Array(FILE_HEADER_BYTES);
+  header.set(FILE_MAGIC, 0);
+  header[7] = FILE_VERSION;
+  new DataView(header.buffer).setUint32(8, iterations);
+  header.set(salt, 12);
+  header.set(iv, 28);
+
+  const meta = enc.encode(JSON.stringify({ name: file.name, type: file.type }));
+  const plain = new Uint8Array(4 + meta.length + file.bytes.length);
+  new DataView(plain.buffer).setUint32(0, meta.length);
+  plain.set(meta, 4);
+  plain.set(file.bytes, 4 + meta.length);
+
+  const key = await deriveKey(pass, salt, iterations);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: header }, key, plain);
+  const out = new Uint8Array(header.length + ct.byteLength);
+  out.set(header, 0);
+  out.set(new Uint8Array(ct), header.length);
+  return out;
+}
+
+/**
+ * Decrypts a locked file. The returned name and type are already sanitized.
+ * @param {string} pass The user's password.
+ * @param {Uint8Array} locked The locked file's bytes.
+ * @returns {Promise<{name: string, type: string, bytes: Uint8Array}>}
+ */
+async function decryptFile(pass, locked) {
+  if (!isLockedFile(locked) || locked.length < FILE_HEADER_BYTES + FILE_TAG_BYTES + 4) {
+    throw new Error('Not a locked file');
+  }
+  if (locked[7] !== FILE_VERSION) throw new Error('Unsupported file version');
+  const header = locked.slice(0, FILE_HEADER_BYTES);
+  const iterations = new DataView(header.buffer).getUint32(8);
+  // Same bounds as messages: the header is attacker-controlled input.
+  if (iterations < MIN_KDF_ITERATIONS) {
+    throw new Error('Security parameters below acceptable threshold');
+  }
+  if (iterations > MAX_KDF_ITERATIONS) {
+    throw new Error('Security parameters above supported range');
+  }
+  const salt = header.slice(12, 28);
+  const iv = header.slice(28, 40);
+  const key = await deriveKey(pass, salt, iterations);
+  const plain = new Uint8Array(await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv, additionalData: header }, key, locked.subarray(FILE_HEADER_BYTES),
+  ));
+  const metaEnd = 4 + new DataView(plain.buffer).getUint32(0);
+  if (metaEnd > plain.length) throw new Error('Damaged file details');
+  const meta = JSON.parse(dec.decode(plain.subarray(4, metaEnd)));
+  return {
+    name: safeFileName(meta?.name),
+    type: safeFileType(meta?.type),
+    bytes: plain.subarray(metaEnd),
+  };
+}
+
 // Export for browsers (window.CipherCrypto) and Node.js (module.exports)
 const CipherCrypto = {
   APP_VERSION, KDF_ITERATIONS, MIN_KDF_ITERATIONS, MAX_KDF_ITERATIONS, DEBOUNCE_DELAY,
   enc, dec, b64, rand,
   formatCiphertext, parseCiphertext, deriveKey, encryptMessage, decryptMessage,
+  MAX_FILE_BYTES, FILE_HEADER_BYTES, encryptFile, decryptFile, isLockedFile, safeFileName, safeFileType,
 };
 
 if (typeof window !== 'undefined') {
