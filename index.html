@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>CIPHER</title>
+  <title>Cipher</title>
   <meta name="description" content="Secure client-side message encryption using AES-256-GCM." />
 
   <!-- PWA & Mobile Themeing -->
   <link rel="manifest" href="manifest.webmanifest">
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#07070a" />
   <link rel="apple-touch-icon" href="heart-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -46,7 +46,7 @@
       </div>
       <div class="settings-content">
         <div class="form-group">
-          <input id="pass" type="password" placeholder="enter shared secret key" autocomplete="new-password">
+          <input id="pass" type="password" placeholder="Enter shared secret key" autocomplete="new-password">
           <button id="togglePassBtn" type="button" class="pass-toggle" aria-label="Toggle password visibility" aria-pressed="false">
             <!-- Pixel eye: open = solid ink bands; hidden = dashed dithered lid -->
             <svg class="eye-open" viewBox="0 0 16 16" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
@@ -62,11 +62,11 @@
               <rect x="11" y="7" width="2" height="2"/>
             </svg>
           </button>
-          <div id="strength" role="meter" aria-label="Password strength" aria-valuetext=""></div>
+          <div id="strength" role="meter" aria-label="Password strength" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0" aria-valuetext=""></div>
         </div>
         <div class="passphrase-actions">
           <button id="generatePassBtn" class="btn btn-subtle" type="button" aria-label="Generate a random passphrase">Generate</button>
-          <button id="clearAllBtn" class="btn btn-subtle" type="button">Clear All</button>
+          <button id="clearAllBtn" class="btn btn-subtle" type="button">Clear all</button>
         </div>
       </div>
     </section>
@@ -83,9 +83,9 @@
           <div class="message-card">
             <div class="field-head">
               <span class="step">02</span>
-              <label for="pt">Input Message</label>
+              <label for="pt">Input message</label>
             </div>
-            <textarea id="pt" placeholder="Type your secret message here..." aria-describedby="status"></textarea>
+            <textarea id="pt" placeholder="Type your secret message here…" aria-describedby="status"></textarea>
             <div class="foot-row">
               <span class="step step-act">03 Seal</span>
               <span class="char-count" aria-live="polite"></span>
@@ -99,9 +99,9 @@
           <div class="message-card">
             <div class="field-head">
               <span class="step">02</span>
-              <label for="ct">Encrypted Data</label>
+              <label for="ct">Encrypted data</label>
             </div>
-            <textarea id="ct" placeholder="Paste encrypted message here..." aria-describedby="status"></textarea>
+            <textarea id="ct" placeholder="Paste encrypted message here…" aria-describedby="status"></textarea>
             <div class="foot-row">
               <span class="step step-act">03 Open</span>
               <span class="char-count" aria-live="polite"></span>
