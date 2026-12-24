@@ -109,7 +109,7 @@ Under `prefers-reduced-motion: reduce`, CSS animations stop and transitions drop
 
 **Status line.** One `role="status"` line under the form. Errors turn it coral and tint the compose card. It clears as soon as you edit the field it complained about.
 
-**Result modal.** A circle reveal from the button you pressed. The text is auto-copied and pre-selected. Escape closes it.
+**Result modal.** A circle reveal from the button you pressed. The text is auto-copied and pre-selected. Tab stays inside it, Escape closes it, and focus returns to the button that opened it.
 
 **Enter-key hint.** Shown on hover or focus for keyboard users. Hidden on coarse touch pointers, where there's no Enter-to-send.
 

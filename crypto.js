@@ -24,6 +24,7 @@ const MIN_KDF_ITERATIONS = 100000;
 // thread for minutes with no way to cancel.
 const MAX_KDF_ITERATIONS = 5000000;
 const DEBOUNCE_DELAY = 150;
+const ALG_ID = 'AES-GCM-256/PBKDF2-SHA256';
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -125,7 +126,7 @@ async function encryptMessage(pass, plaintext, iterations = KDF_ITERATIONS) {
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(plaintext));
   return {
     v: APP_VERSION,
-    alg: 'AES-GCM-256/PBKDF2-SHA256',
+    alg: ALG_ID,
     iv: b64.to(iv),
     salt: b64.to(salt),
     iters: iterations,
@@ -141,10 +142,19 @@ async function encryptMessage(pass, plaintext, iterations = KDF_ITERATIONS) {
  * @throws {Error} If the iteration count falls outside the supported range.
  */
 async function decryptMessage(pass, bundle) {
+  // Reject messages we can't actually handle before spending KDF time.
+  if (bundle.alg && bundle.alg !== ALG_ID) {
+    throw new Error('Unsupported encryption algorithm in message');
+  }
+  // bundle.v is deliberately NOT checked against APP_VERSION: the app
+  // version is bumped for cache-busting UI releases, not format changes, so
+  // a sender on a newer build must still reach a recipient on a cached
+  // older one.
   const iv = b64.from(bundle.iv);
   const salt = b64.from(bundle.salt);
   const iterations = Number(bundle.iters || KDF_ITERATIONS);
-  // Prevent downgrade attacks by enforcing minimum iterations
+  // Prevent downgrade attacks by enforcing minimum iterations, and bound
+  // the maximum so a crafted bundle can't hang the tab on PBKDF2.
   if (iterations < MIN_KDF_ITERATIONS) {
     throw new Error('Security parameters below acceptable threshold');
   }
