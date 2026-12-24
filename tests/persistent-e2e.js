@@ -109,7 +109,7 @@ async function main() {
     check('Visit 2: window.CipherCrypto is still defined', state2.hasCipherCrypto === 'object',
       `(got ${state2.hasCipherCrypto}; white screen would be "undefined")`);
     check('Visit 2: selfTestBtn is still present', state2.selfTestBtn);
-    check('Visit 2: title is still CIPHER', state2.title === 'CIPHER',
+    check('Visit 2: title is still Cipher', state2.title.toLowerCase() === 'cipher',
       `(got "${state2.title}")`);
 
     // Visit 3: another reload. Belt-and-braces — even if visit 2

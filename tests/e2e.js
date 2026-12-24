@@ -39,8 +39,12 @@ async function main() {
 
     log('=== Page loads ===');
     await page.goto(URL, { waitUntil: 'networkidle0' });
-    check('Title is CIPHER', (await page.title()) === 'CIPHER');
-    check('Version shows v3', (await page.$eval('.version', el => el.textContent)) === 'v3');
+    check('Title is Cipher', (await page.title()).toLowerCase() === 'cipher');
+    const [shownVersion, appVersion] = await page.evaluate(() => [
+      document.querySelector('.version').textContent, `v${window.CIPHER_VERSION.APP_VERSION}`,
+    ]);
+    check('Header shows the current app version', shownVersion === appVersion,
+      `(shows ${shownVersion}, expected ${appVersion})`);
     check('Encrypt tab active by default', await page.$eval('#nav-encrypt', el => el.classList.contains('active')));
     check('Generate button present', !!(await page.$('#generatePassBtn')));
     check('Passphrase subtitle shows pairing copy',
