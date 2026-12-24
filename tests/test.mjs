@@ -136,10 +136,11 @@ await test('bundle from a newer app version still decrypts', async () => {
   assert.equal(await decryptMessage('pass', bundle), 'msg');
 });
 
-await test('encryptMessage includes a numeric timestamp', async () => {
+// The bundle is readable by anyone who holds the message, so it must not say
+// when it was sent.
+await test('encryptMessage does not expose a timestamp', async () => {
   const bundle = await encryptMessage('pass', 'msg', MIN_KDF_ITERATIONS);
-  assert.equal(typeof bundle.ts, 'number');
-  assert.ok(bundle.ts > 0);
+  assert.equal('ts' in bundle, false);
 });
 
 await test('iteration count defaults to KDF_ITERATIONS when missing', async () => {

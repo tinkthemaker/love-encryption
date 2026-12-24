@@ -130,7 +130,6 @@ async function encryptMessage(pass, plaintext, iterations = KDF_ITERATIONS) {
     iv: b64.to(iv),
     salt: b64.to(salt),
     iters: iterations,
-    ts: Date.now(),
     ct: b64.to(ct),
   };
 }

@@ -605,11 +605,8 @@
       const msg = await decryptMessage(pass, bundle);
       // Remember the passphrase in memory for the Reply shortcut
       sessionPassphrase = pass;
-      const sentAt = typeof bundle.ts === 'number' && bundle.ts > 0
-        ? new Date(bundle.ts).toLocaleString()
-        : null;
       showResult('decrypted', msg, {
-        hint: (sentAt ? `Sent ${sentAt}. ` : '') + 'Tap <strong>Reply</strong> below to send a message back. The passphrase stays in memory for this tab only \u2014 close the tab and it\u2019s gone.',
+        hint: 'Tap <strong>Reply</strong> below to send a message back. The passphrase stays in memory for this tab only \u2014 close the tab and it\u2019s gone.',
       });
       setStatus('DECRYPTION COMPLETE');
     } catch (err) {
