@@ -119,6 +119,30 @@ await test('iteration count at exact maximum is accepted by parseCiphertext', ()
   assert.equal(parsed.iters, MAX_KDF_ITERATIONS);
 });
 
+await test('mismatched algorithm identifier is rejected', async () => {
+  const bundle = await encryptMessage('pass', 'msg', MIN_KDF_ITERATIONS);
+  bundle.alg = 'AES-GCM-128/PBKDF2-SHA256';
+  await assert.rejects(
+    () => decryptMessage('pass', bundle),
+    /Unsupported encryption algorithm/,
+  );
+});
+
+// APP_VERSION bumps are cache-busting UI releases, not format changes: a
+// sender on a newer build must still reach a recipient on a cached older one.
+await test('bundle from a newer app version still decrypts', async () => {
+  const bundle = await encryptMessage('pass', 'msg', MIN_KDF_ITERATIONS);
+  bundle.v = APP_VERSION + 1;
+  assert.equal(await decryptMessage('pass', bundle), 'msg');
+});
+
+// The bundle is readable by anyone who holds the message, so it must not say
+// when it was sent.
+await test('encryptMessage does not expose a timestamp', async () => {
+  const bundle = await encryptMessage('pass', 'msg', MIN_KDF_ITERATIONS);
+  assert.equal('ts' in bundle, false);
+});
+
 await test('iteration count defaults to KDF_ITERATIONS when missing', async () => {
   const bundle = await encryptMessage('pass', 'msg', KDF_ITERATIONS);
   delete bundle.iters;
