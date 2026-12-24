@@ -5,6 +5,7 @@
   const {
     APP_VERSION, KDF_ITERATIONS, DEBOUNCE_DELAY,
     formatCiphertext, parseCiphertext, encryptMessage, decryptMessage,
+    MAX_FILE_BYTES, encryptFile, decryptFile, isLockedFile,
   } = window.CipherCrypto;
 
   // --- DOM Element Selection ---
@@ -35,6 +36,11 @@
   const tabDecrypt = $('#tab-decrypt');
   const strengthEl = $('#strength');
   const appVersionEl = $('#appVersion');
+  const composeEl = $('.compose');
+  const resultFileEl = $('#resultFile');
+  const resultFileActions = $('#resultFileActions');
+  const resultSaveFileBtn = $('#resultSaveFileBtn');
+  const resultShareFileBtn = $('#resultShareFileBtn');
   const charCountEls = document.querySelectorAll('.char-count');
 
   // Keep the header badge in sync with the real app version.
@@ -76,6 +82,19 @@
   // Not used for anything except the Reply shortcut.
   let sessionPassphrase = '';
 
+  // File chosen on each tab, and the UI that stands in for that tab's textarea.
+  const filePickers = {
+    encrypt: { file: null, textEl: ptEl, id: 'encFile' },
+    decrypt: { file: null, textEl: ctEl, id: 'decFile' },
+  };
+  // Encrypted files all get this name: the real one travels inside the file.
+  const LOCKED_FILE_NAME = 'secret.cipher';
+  // Room for the header and file details on top of the largest original.
+  const MAX_LOCKED_BYTES = MAX_FILE_BYTES + 64 * 1024;
+  const EMAIL_LIMIT_BYTES = 20 * 1024 * 1024;
+  // The file on offer in the result modal: { file, source, saved }.
+  let resultFile = null;
+
   // --- Utility Functions ---
 
   /**
@@ -106,7 +125,8 @@
   function updateCharCount() {
     const isEncrypt = isEncryptTab();
     const activeTextarea = isEncrypt ? ptEl : ctEl;
-    const count = activeTextarea.value.length;
+    // A chosen file replaces the text, so counting hidden text would mislead.
+    const count = activeFilePicker().file ? 0 : activeTextarea.value.length;
     charCountEls.forEach(el => {
       el.textContent = count > 0 ? `${count.toLocaleString()} chars` : '';
     });
@@ -257,6 +277,7 @@
     resultQrWrap.hidden = true;
     resultHintEl.hidden = true;
     lastResultMode = null;
+    clearResultFile();
     if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') {
       lastFocusedEl.focus();
     }
@@ -370,6 +391,7 @@
     // Switch to encrypt tab
     switchTab('encrypt');
     // Prefill the message and passphrase (in-memory only)
+    setFile('encrypt', null);
     ptEl.value = replyText;
     if (sessionPassphrase) passEl.value = sessionPassphrase;
     updateCharCount();
@@ -393,6 +415,7 @@
       // Validate quickly: must look like one of our armored blocks
       if (decoded.includes('-----BEGIN SECRET MESSAGE-----') &&
           decoded.includes('-----END SECRET MESSAGE-----')) {
+        setFile('decrypt', null);
         ctEl.value = decoded;
         switchTab('decrypt');
         setStatus('Encrypted message loaded \u2014 type the passphrase and press Enter', 'muted');
@@ -500,7 +523,8 @@
   let resetConfirmTimeout = null;
   function resetApp() {
     // If there's nothing to clear, just reset the button state
-    const hasContent = passEl.value || ptEl.value || ctEl.value;
+    const hasContent = passEl.value || ptEl.value || ctEl.value
+      || filePickers.encrypt.file || filePickers.decrypt.file;
     if (!hasContent) {
       clearAllBtn.textContent = 'Clear All';
       clearAllBtn.classList.remove('confirm');
@@ -529,6 +553,8 @@
     ctEl.value = '';
     passEl.value = '';
     resultContentEl.value = '';
+    setFile('encrypt', null);
+    setFile('decrypt', null);
     sessionPassphrase = ''; // forget the in-memory passphrase
     updatePasswordStrength();
     switchTab('encrypt');
@@ -550,6 +576,7 @@
       if (!pass.trim()) {
         return needs(passEl, 'Type the passphrase you and B agreed on first');
       }
+      if (filePickers.encrypt.file) return await handleEncryptFile(pass);
       const plaintext = ptEl.value;
       if (!plaintext.trim()) {
         return needs(ptEl, 'Type the message you want to protect');
@@ -590,6 +617,7 @@
       if (!pass.trim()) {
         return needs(passEl, 'Type the passphrase you and B agreed on first');
       }
+      if (filePickers.decrypt.file) return await handleDecryptFile(pass);
       const raw = ctEl.value.trim();
       if (!raw) {
         return needs(ctEl, 'Paste the encrypted message B sent you');
@@ -618,6 +646,224 @@
     } finally {
       setProcessing(false);
     }
+  }
+
+  // --- Files ---
+
+  function activeFilePicker() {
+    return filePickers[isEncryptTab() ? 'encrypt' : 'decrypt'];
+  }
+
+  function formatSize(bytes) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  }
+
+  /** Fills a .file-chip. textContent only: names can come from anyone. */
+  function fillFileChip(chip, name, size) {
+    chip.querySelector('.file-name').textContent = name;
+    chip.querySelector('.file-size').textContent = size === null ? '' : formatSize(size);
+  }
+
+  /**
+   * Chooses (or with null, removes) the file for a tab and swaps it with the
+   * textarea. Text already typed stays in the textarea and comes back.
+   */
+  function setFile(tab, file) {
+    const picker = filePickers[tab];
+    picker.file = file;
+    const chip = $(`#${picker.id}Chip`);
+    fillFileChip(chip, file ? file.name : '', file ? file.size : null);
+    chip.hidden = !file;
+    picker.textEl.hidden = !!file;
+    document.querySelector(`label[for="${picker.textEl.id}"]`).hidden = !!file;
+    $(`#${picker.id}Title`).hidden = !file;
+    $(`#${picker.id}Pick`).hidden = !!file;
+    // Without this, picking the same file again wouldn't fire "change".
+    $(`#${picker.id}Input`).value = '';
+    updateCharCount();
+  }
+
+  /** Accepts a picked or dropped file, or says why not. */
+  function chooseFile(tab, file) {
+    if (isProcessing) return;
+    const limit = tab === 'encrypt' ? MAX_FILE_BYTES : MAX_LOCKED_BYTES;
+    if (file.size > limit) {
+      setStatus(`That file is ${formatSize(file.size)}. The limit is ${formatSize(MAX_FILE_BYTES)}`, 'danger');
+      return;
+    }
+    setFile(tab, file);
+    setStatus('');
+    (tab === 'encrypt' ? encryptBtn : decryptBtn).focus();
+  }
+
+  async function readFile(file) {
+    try {
+      return new Uint8Array(await file.arrayBuffer());
+    } catch (err) {
+      console.error(err);
+      throw new Error('Unreadable file');
+    }
+  }
+
+  async function handleEncryptFile(pass) {
+    const source = filePickers.encrypt.file;
+    setProcessing(true);
+    setStatus('Encrypting your file\u2026');
+    try {
+      const bytes = await readFile(source);
+      const locked = await encryptFile(pass, { name: source.name, type: source.type, bytes });
+      const file = new File([locked], LOCKED_FILE_NAME, { type: 'application/octet-stream' });
+      const large = file.size > EMAIL_LIMIT_BYTES
+        ? '<strong>Large file.</strong> It may be too big for email. '
+        : '';
+      showFileResult('encrypt', file, source, large + 'Save or share this file, then send it to B. B opens Cipher, picks <strong>Decrypt</strong>, then <strong>Use a file</strong>. The original name is hidden inside. If a chat app offers to send it as a photo, choose file or document. <strong>Send the passphrase separately.</strong>');
+      setStatus('File encrypted');
+    } catch (err) {
+      setStatus(err.message === 'Unreadable file'
+        ? 'Couldn\u2019t read that file. Remove it and pick it again'
+        : 'Couldn\u2019t encrypt that file. If it\u2019s large, try a smaller one', 'danger');
+      console.error(err);
+    }
+  }
+
+  async function handleDecryptFile(pass) {
+    const source = filePickers.decrypt.file;
+    setProcessing(true);
+    setStatus('Decrypting your file\u2026');
+    try {
+      const locked = await readFile(source);
+      if (!isLockedFile(locked)) throw new Error('Not a locked file');
+      const { name, type, bytes } = await decryptFile(pass, locked);
+      const file = new File([bytes], name, { type });
+      showFileResult('decrypt', file, source, 'Only open it if you trust who sent it. Once you save it, the copy on your device isn\u2019t encrypted.');
+      setStatus('File decrypted');
+    } catch (err) {
+      console.error(err);
+      let msg = 'Couldn\u2019t decrypt. Check the passphrase. If it\u2019s right, the file was damaged on the way, so ask B to send it again';
+      if (err.message === 'Unreadable file') {
+        msg = 'Couldn\u2019t read that file. Remove it and pick it again';
+      } else if (err.message === 'Not a locked file') {
+        msg = 'That file wasn\u2019t encrypted with Cipher. Look for one ending in .cipher';
+      } else if (err.message === 'Unsupported file version') {
+        msg = 'That file came from a newer version of Cipher. Reload this page and try again';
+      } else if (err.message?.startsWith('Security parameters')) {
+        msg = 'That file uses security settings this app doesn\u2019t accept. Ask B to encrypt it again';
+      }
+      setStatus(msg, 'danger');
+    }
+  }
+
+  /**
+   * Shows the result modal for a file: Save and Share instead of the text
+   * box and its Copy, Link and QR buttons. hideResult() undoes it.
+   */
+  function showFileResult(tab, file, source, hint) {
+    resultFile = { tab, file, source, saved: false };
+    lastFocusedEl = activeActionBtn();
+    resultTitleEl.textContent = tab === 'encrypt' ? 'File encrypted' : 'File decrypted';
+    fillFileChip(resultFileEl, file.name, file.size);
+    resultFileEl.hidden = false;
+    resultFileActions.hidden = false;
+    resultContentEl.hidden = true;
+    resultCopyBtn.parentElement.hidden = true;
+    resultReplyBtn.hidden = true;
+    resultQrWrap.hidden = true;
+    resultShareFileBtn.hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
+    resultHintEl.innerHTML = hint; // static strings only, never file details
+    resultHintEl.hidden = false;
+    const origin = lastFocusedEl.getBoundingClientRect();
+    resultOverlay.style.setProperty('--ox', `${origin.left + origin.width / 2}px`);
+    resultOverlay.style.setProperty('--oy', `${origin.top + origin.height / 2}px`);
+    resultOverlay.classList.add('active');
+    fx('done', lastFocusedEl);
+    setTimeout(() => resultSaveFileBtn.focus(), 100);
+  }
+
+  /** Drops the result file and gives the modal back to text results. */
+  function clearResultFile() {
+    if (!resultFile) return;
+    const { tab, source, saved } = resultFile;
+    resultFile = null;
+    // Once it's saved, the picked file is done with. If the modal was closed
+    // without saving, keep it so one tap makes the result again.
+    if (saved && filePickers[tab].file === source) setFile(tab, null);
+    fillFileChip(resultFileEl, '', null);
+    resultFileEl.hidden = true;
+    resultFileActions.hidden = true;
+    resultCopyBtn.parentElement.hidden = false;
+    resultSaveFileBtn.textContent = 'Save';
+  }
+
+  function saveResultFile() {
+    if (!resultFile) return;
+    const url = URL.createObjectURL(resultFile.file);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = resultFile.file.name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    // The browser reads the blob after click() returns, so give it time.
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    resultFile.saved = true;
+    resultSaveFileBtn.textContent = 'Save again';
+  }
+
+  async function shareResultFile() {
+    if (!resultFile) return;
+    const shared = resultFile;
+    try {
+      await navigator.share({ files: [shared.file] });
+      shared.saved = true;
+    } catch (err) {
+      if (err.name === 'AbortError' || resultFile !== shared) return;
+      console.error(err);
+      // Some browsers only find out here that they won't share this type.
+      resultShareFileBtn.hidden = true;
+      resultHintEl.textContent = 'This browser can\u2019t share that kind of file. Tap Save, then attach it from your messenger.';
+      resultSaveFileBtn.focus();
+    }
+  }
+
+  function initFiles() {
+    for (const [tab, picker] of Object.entries(filePickers)) {
+      const input = $(`#${picker.id}Input`);
+      $(`#${picker.id}Pick`).addEventListener('click', () => input.click());
+      input.addEventListener('change', () => {
+        if (input.files[0]) chooseFile(tab, input.files[0]);
+      });
+      $(`#${picker.id}Remove`).addEventListener('click', () => {
+        if (isProcessing) return;
+        setFile(tab, null);
+        setStatus('');
+        picker.textEl.focus();
+      });
+    }
+    resultSaveFileBtn.addEventListener('click', saveResultFile);
+    resultShareFileBtn.addEventListener('click', shareResultFile);
+
+    // Drag and drop. The page handles file drags everywhere, because a missed
+    // drop would otherwise navigate away and lose what was typed.
+    const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+    document.addEventListener('dragover', e => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      composeEl.classList.toggle('dropping', composeEl.contains(e.target));
+    });
+    document.addEventListener('dragleave', e => {
+      if (!e.relatedTarget) composeEl.classList.remove('dropping');
+    });
+    document.addEventListener('drop', e => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      composeEl.classList.remove('dropping');
+      if (!composeEl.contains(e.target)) return;
+      const files = e.dataTransfer.files;
+      if (files.length > 1) return setStatus('One file at a time. Zip them first to send several', 'danger');
+      if (files[0]) chooseFile(isEncryptTab() ? 'encrypt' : 'decrypt', files[0]);
+    });
   }
 
   /**
@@ -807,6 +1053,8 @@
     if (resultShareBtn) {
       resultShareBtn.addEventListener('click', shareResult);
     }
+
+    initFiles();
 
     // Tab navigation
     navEncrypt.addEventListener('click', () => switchTab('encrypt'));

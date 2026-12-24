@@ -26,6 +26,7 @@ Inspired by Pearl Jam's *Given to Fly*.
 - **One-tap reply** — Decrypted result has a Reply button that prefills the message and passphrase
 - **Diceware passphrase generator** — One click, four random words from the EFF short wordlist (~41 bits of entropy)
 - **Sharable `#d=...` links** — Recipient opens the link, ciphertext preloads into the decrypt tab
+- **File encryption** — Lock a photo or document up to 100 MB with the same passphrase. The original name is hidden inside the encrypted file.
 - **Zero dependencies** — No frameworks, no build tools, no npm. Pure HTML, CSS, and JavaScript.
 
 ## How It Works
@@ -63,6 +64,15 @@ When you encrypt, the result modal offers four ways to get the message to B:
 - **QR (in person)** — generates a QR code only useful when you and B are physically together. B scans with their phone, the app opens to the decrypt tab. Don't try to share the QR digitally — scanning your own screen is not a real workflow.
 
 For all four paths, share the passphrase with B through a *different* channel (a phone call, in person, a separate message) — never text it in the same message as the ciphertext.
+
+### Files
+
+1. Enter your shared passphrase.
+2. On the **Encrypt** tab, tap **Use a file** and pick one, or drop it on the card.
+3. Tap **Encrypt**, then **Save** or **Share** the resulting `secret.cipher` file and send it as a document.
+4. B opens CIPHER, enters the passphrase, goes to **Decrypt**, taps **Use a file** and picks `secret.cipher`. Saving it brings back the original file with its original name.
+
+Files can be up to 100 MB. Anyone who sees the encrypted file can tell that it came from CIPHER and roughly how big the original is. The format is described in [docs/file-encryption.md](docs/file-encryption.md).
 
 ### Message Format
 
@@ -128,6 +138,9 @@ heart-192.png           App icon (192x192)
 heart-512.png           App icon (512x512)
 tests/
   test.mjs              Unit tests (run with `npm test`)
+  file-e2e.js           Browser test for file encryption
+docs/
+  file-encryption.md    Design and file format
 .github/
   workflows/
     test.yml            CI: runs `npm test` on every push and PR
